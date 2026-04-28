@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Superstore Sales — D3.js Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue: #378ADD; --green: #1D9E75; --red: #E24B4A;
+    --amber: #BA7517; --purple: #7F77DD;
+    --bg: #f8f9fa; --card: #ffffff; --border: #e9ecef;
+    --text: #212529; --muted: #6c757d;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); }
+
+  header {
+    background: linear-gradient(135deg, #1a2744 0%, #2d4a8a 100%);
+    color: white; padding: 28px 40px 24px;
+  }
+  header h1 { font-size: 1.7rem; font-weight: 600; margin-bottom: 4px; }
+  header p  { opacity: .7; font-size: .85rem; }
+
+  .kpis {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 16px; padding: 24px 40px; background: var(--bg);
+  }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 20px;
+  }
+  .kpi-val { font-size: 1.6rem; font-weight: 600; color: var(--text); }
+  .kpi-lbl { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+
+  .nav {
+    display: flex; gap: 8px; padding: 0 40px 20px;
+    flex-wrap: wrap;
+  }
+  .nav button {
+    padding: 7px 16px; border-radius: 20px; border: 1.5px solid var(--border);
+    background: var(--card); color: var(--muted); font-size: .82rem;
+    cursor: pointer; transition: all .2s; font-family: var(--font);
+  }
+  .nav button.active, .nav button:hover {
+    background: #1a2744; color: white; border-color: #1a2744;
+  }
+
+  main { padding: 0 40px 40px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px; margin-bottom: 20px;
+  }
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 4px; }
+  .card .sub { font-size: .8rem; color: var(--muted); margin-bottom: 16px; }
+  .insight {
+    margin-top: 14px; padding: 10px 14px; background: #f0f7ff;
+    border-left: 3px solid var(--blue); border-radius: 0 6px 6px 0;
+    font-size: .82rem; color: #1a2744;
+  }
+
+  svg text { font-family: var(--font); }
+  .tick text { font-size: 11px; fill: var(--muted); }
+  .tick line { stroke: #eee; }
+  .domain { display: none; }
+  .grid line { stroke: #f0f0f0; }
+  .grid .domain { display: none; }
+
+  .tooltip {
+    position: absolute; pointer-events: none;
+    background: rgba(20,30,50,.92); color: white;
+    padding: 8px 12px; border-radius: 8px; font-size: 12px;
+    opacity: 0; transition: opacity .15s; line-height: 1.5;
+  }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  footer {
+    text-align: center; padding: 20px; font-size: .75rem;
+    color: var(--muted); border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛒 Superstore Sales — Dashboard D3.js</h1>
+  <p>Dataset: Sample Superstore (Kaggle) &nbsp;·&nbsp; 9,994 órdenes &nbsp;·&nbsp; 2014–2017 &nbsp;·&nbsp; Proyecto 2 — Herramientas y Visualización de Datos</p>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="kpi-val">9,994</div><div class="kpi-lbl">Órdenes totales</div></div>
+  <div class="kpi"><div class="kpi-val">$2.30M</div><div class="kpi-lbl">Ventas totales</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green)">$286K</div><div class="kpi-lbl">Profit total</div></div>
+  <div class="kpi"><div class="kpi-val">12.5%</div><div class="kpi-lbl">Margen global</div></div>
+</div>
+
+<div class="nav">
+  <button class="active" onclick="showPanel('h1',this)">H1 · Categorías</button>
+  <button onclick="showPanel('h2',this)">H2 · Sub-Categorías</button>
+  <button onclick="showPanel('h3',this)">H3 · Descuentos</button>
+  <button onclick="showPanel('h4',this)">H4 · Evolución temporal</button>
+  <button onclick="showPanel('h5',this)">H5 · Regiones</button>
+</div>
+
+<main>
+  <!-- H1 -->
+  <div id="panel-h1" class="panel active">
+    <div class="card-grid">
+      <div class="card">
+        <h2>Ventas vs Profit por Categoría</h2>
+        <div class="sub">Barras agrupadas — comparación entre grupos</div>
+        <svg id="chart-h1a"></svg>
+        <div class="insight">💡 Furniture genera $742K en ventas pero solo 2.5% de margen, mientras Technology y Office Supplies operan al 17%.</div>
+      </div>
+      <div class="card">
+        <h2>Margen de Ganancia por Categoría (%)</h2>
+        <div class="sub">Barras horizontales divergentes — paleta divergente rojo→verde</div>
+        <svg id="chart-h1b"></svg>
+        <div class="insight">💡 El margen de Furniture (2.5%) es 7× menor que el de Technology (17.4%). Un negocio que vende mucho pero casi no gana.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- H2 -->
+  <div id="panel-h2" class="panel">
+    <div class="card">
+      <h2>Profit Total por Sub-Categoría</h2>
+      <div class="sub">Distribución — barras horizontales ordenadas, divergencia en cero</div>
+      <svg id="chart-h2"></svg>
+      <div class="insight">💡 Tables pierde $17,725 vendiendo $207K. Bookcases y Supplies también generan pérdidas. Copiers es la sub-categoría más rentable con $55,617.</div>
+    </div>
+  </div>
+
+  <!-- H3 -->
+  <div id="panel-h3" class="panel">
+    <div class="card-grid">
+      <div class="card">
+        <h2>Profit Promedio por Nivel de Descuento</h2>
+        <div class="sub">Relación entre variables — barras con umbral crítico marcado</div>
+        <svg id="chart-h3a"></svg>
+        <div class="insight">💡 El umbral crítico es el 20%. Por encima, el profit colapsa de +$25 a -$46 (21-30%) y llega a -$156 (31-50%).</div>
+      </div>
+      <div class="card">
+        <h2>Scatter: Descuento vs Profit por Categoría</h2>
+        <div class="sub">Relación — dispersión con colores cualitativos por categoría</div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Furniture</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Office Supplies</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Technology</div>
+        </div>
+        <svg id="chart-h3b"></svg>
+        <div class="insight">💡 Correlación Descuento↔Profit: -0.22. A mayor descuento, menor ganancia — patrón visible en todas las categorías.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- H4 -->
+  <div id="panel-h4" class="panel">
+    <div class="card">
+      <h2>Evolución Mensual de Ventas (2014–2017)</h2>
+      <div class="sub">Serie temporal — área con picos estacionales de noviembre resaltados</div>
+      <svg id="chart-h4"></svg>
+      <div class="insight">💡 Crecimiento del +51% en 4 años. Cada noviembre se produce el mes récord anual (efecto Black Friday). Nov-2017 fue el pico histórico con $118K.</div>
+    </div>
+  </div>
+
+  <!-- H5 -->
+  <div id="panel-h5" class="panel">
+    <div class="card-grid">
+      <div class="card">
+        <h2>Composición de Ventas por Región</h2>
+        <div class="sub">Proporciones — donut chart con paleta cualitativa</div>
+        <svg id="chart-h5a"></svg>
+        <div class="insight">💡 West lidera con 30.7% de las ventas y el mejor margen (14.9%). South tiene el menor volumen (16.6%).</div>
+      </div>
+      <div class="card">
+        <h2>Ventas vs Margen por Región</h2>
+        <div class="sub">Comparación — barras agrupadas y margen superpuesto</div>
+        <svg id="chart-h5b"></svg>
+        <div class="insight">💡 Central factura $501K pero solo obtiene 7.9% de margen — el peor del negocio. West tiene tanto las mayores ventas como el mejor margen.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="tooltip" id="tooltip"></div>
+<footer>Herramientas y Visualización de Datos · Proyecto 2 · Fundación Universitaria Los Libertadores</footer>
+
+<script>
+// ── Datos embebidos ────────────────────────────────────────────────────────────
+const CAT  = [{"Category":"Furniture","Sales":741999.80,"Profit":18451.27,"Margin":2.5},{"Category":"Office Supplies","Sales":719047.03,"Profit":122490.80,"Margin":17.0},{"Category":"Technology","Sales":836154.03,"Profit":145454.95,"Margin":17.4}];
+const SUB  = [{"Sub-Category":"Tables","Profit":-17725.48},{"Sub-Category":"Bookcases","Profit":-3472.56},{"Sub-Category":"Supplies","Profit":-1189.10},{"Sub-Category":"Fasteners","Profit":949.52},{"Sub-Category":"Machines","Profit":3384.76},{"Sub-Category":"Labels","Profit":5546.25},{"Sub-Category":"Art","Profit":6527.79},{"Sub-Category":"Envelopes","Profit":6964.18},{"Sub-Category":"Furnishings","Profit":13059.14},{"Sub-Category":"Appliances","Profit":18138.01},{"Sub-Category":"Storage","Profit":21278.83},{"Sub-Category":"Chairs","Profit":26590.17},{"Sub-Category":"Binders","Profit":30221.76},{"Sub-Category":"Paper","Profit":34053.57},{"Sub-Category":"Accessories","Profit":41936.64},{"Sub-Category":"Phones","Profit":44515.73},{"Sub-Category":"Copiers","Profit":55617.82}];
+const DISC = [{"bucket":"0%","avg_profit":66.9},{"bucket":"1-10%","avg_profit":96.1},{"bucket":"11-20%","avg_profit":24.7},{"bucket":"21-30%","avg_profit":-45.7},{"bucket":"31-50%","avg_profit":-156.3},{\"bucket\":\">50%\",\"avg_profit\":-89.4}];
+const MONTHLY = [{"Month":"2014-01","Sales":14237},{"Month":"2014-02","Sales":4520},{"Month":"2014-03","Sales":55691},{"Month":"2014-04","Sales":28295},{"Month":"2014-05","Sales":23648},{"Month":"2014-06","Sales":34595},{"Month":"2014-07","Sales":33946},{"Month":"2014-08","Sales":27909},{"Month":"2014-09","Sales":81777},{"Month":"2014-10","Sales":31453},{"Month":"2014-11","Sales":78629},{"Month":"2014-12","Sales":69546},{"Month":"2015-01","Sales":18174},{"Month":"2015-02","Sales":11951},{"Month":"2015-03","Sales":38726},{"Month":"2015-04","Sales":34195},{"Month":"2015-05","Sales":30132},{"Month":"2015-06","Sales":24797},{"Month":"2015-07","Sales":28765},{"Month":"2015-08","Sales":36898},{"Month":"2015-09","Sales":64596},{"Month":"2015-10","Sales":31405},{"Month":"2015-11","Sales":75973},{"Month":"2015-12","Sales":74920},{"Month":"2016-01","Sales":18542},{"Month":"2016-02","Sales":22979},{"Month":"2016-03","Sales":51716},{"Month":"2016-04","Sales":38750},{"Month":"2016-05","Sales":56988},{"Month":"2016-06","Sales":40345},{"Month":"2016-07","Sales":39262},{"Month":"2016-08","Sales":31115},{"Month":"2016-09","Sales":73410},{"Month":"2016-10","Sales":59688},{"Month":"2016-11","Sales":79412},{"Month":"2016-12","Sales":96999},{"Month":"2017-01","Sales":43971},{"Month":"2017-02","Sales":20301},{"Month":"2017-03","Sales":58872},{"Month":"2017-04","Sales":36522},{"Month":"2017-05","Sales":44261},{"Month":"2017-06","Sales":52982},{"Month":"2017-07","Sales":45264},{"Month":"2017-08","Sales":63121},{"Month":"2017-09","Sales":87867},{"Month":"2017-10","Sales":77777},{"Month":"2017-11","Sales":118448},{"Month":"2017-12","Sales":83829}];
+const REG  = [{"Region":"Central","Sales":501240,"Profit":39706,"Margin":7.9},{"Region":"East","Sales":678781,"Profit":91523,"Margin":13.5},{"Region":"South","Sales":391722,"Profit":46749,"Margin":11.9},{"Region":"West","Sales":725458,"Profit":108418,"Margin":14.9}];
+const SCAT = [{"Discount":0.2,"Profit":21.14,"Category":"Office Supplies"},{"Discount":0.2,"Profit":11.46,"Category":"Office Supplies"},{"Discount":0.0,"Profit":17.16,"Category":"Furniture"},{"Discount":0.3,"Profit":-15.15,"Category":"Furniture"},{"Discount":0.2,"Profit":-6.42,"Category":"Furniture"},{"Discount":0.4,"Profit":-73.71,"Category":"Technology"},{"Discount":0.0,"Profit":8.69,"Category":"Office Supplies"},{"Discount":0.7,"Profit":-15.08,"Category":"Office Supplies"},{"Discount":0.8,"Profit":-17.29,"Category":"Office Supplies"},{"Discount":0.0,"Profit":31.54,"Category":"Furniture"},{"Discount":0.0,"Profit":89.31,"Category":"Technology"},{"Discount":0.2,"Profit":13.7,"Category":"Office Supplies"},{"Discount":0.0,"Profit":27.88,"Category":"Office Supplies"},{"Discount":0.7,"Profit":-3.33,"Category":"Office Supplies"},{"Discount":0.8,"Profit":-22.51,"Category":"Office Supplies"},{"Discount":0.2,"Profit":-182.64,"Category":"Furniture"},{"Discount":0.0,"Profit":42.13,"Category":"Office Supplies"},{"Discount":0.0,"Profit":2.94,"Category":"Furniture"},{"Discount":0.2,"Profit":2.1,"Category":"Technology"},{"Discount":0.0,"Profit":28.86,"Category":"Office Supplies"},{"Discount":0.0,"Profit":86.39,"Category":"Technology"},{"Discount":0.0,"Profit":75.68,"Category":"Furniture"},{"Discount":0.7,"Profit":-35.88,"Category":"Office Supplies"},{"Discount":0.0,"Profit":43.19,"Category":"Technology"},{"Discount":0.0,"Profit":1.56,"Category":"Furniture"},{"Discount":0.2,"Profit":123.47,"Category":"Technology"},{"Discount":0.2,"Profit":-44.28,"Category":"Furniture"},{"Discount":0.2,"Profit":20.58,"Category":"Office Supplies"},{"Discount":0.0,"Profit":163.19,"Category":"Technology"},{"Discount":0.2,"Profit":7.77,"Category":"Office Supplies"},{"Discount":0.0,"Profit":3.85,"Category":"Office Supplies"},{"Discount":0.0,"Profit":336.64,"Category":"Technology"},{"Discount":0.0,"Profit":3.18,"Category":"Office Supplies"},{"Discount":0.0,"Profit":1228.18,"Category":"Technology"},{"Discount":0.0,"Profit":34.5,"Category":"Technology"},{"Discount":0.0,"Profit":252.59,"Category":"Furniture"},{"Discount":0.0,"Profit":88.39,"Category":"Technology"},{"Discount":0.1,"Profit":178.9,"Category":"Office Supplies"},{"Discount":0.0,"Profit":2.4,"Category":"Furniture"},{"Discount":0.0,"Profit":40.27,"Category":"Office Supplies"},{"Discount":0.0,"Profit":23.52,"Category":"Technology"},{"Discount":0.8,"Profit":-4.36,"Category":"Office Supplies"},{"Discount":0.0,"Profit":125.58,"Category":"Furniture"},{"Discount":0.2,"Profit":-8.17,"Category":"Technology"},{"Discount":0.0,"Profit":297.69,"Category":"Furniture"},{"Discount":0.0,"Profit":116.87,"Category":"Furniture"},{"Discount":0.8,"Profit":-22.04,"Category":"Office Supplies"},{"Discount":0.2,"Profit":54.35,"Category":"Furniture"},{"Discount":0.2,"Profit":15.6,"Category":"Technology"},{"Discount":0.3,"Profit":-53.27,"Category":"Furniture"},{"Discount":0.2,"Profit":28.5,"Category":"Technology"},{"Discount":0.2,"Profit":45.29,"Category":"Furniture"},{"Discount":0.0,"Profit":493.79,"Category":"Furniture"},{"Discount":0.1,"Profit":15.15,"Category":"Furniture"},{"Discount":0.0,"Profit":22.12,"Category":"Office Supplies"},{"Discount":0.7,"Profit":-643.71,"Category":"Technology"},{"Discount":0.32,"Profit":-13.0,"Category":"Furniture"},{"Discount":0.0,"Profit":100.43,"Category":"Office Supplies"},{"Discount":0.0,"Profit":147.48,"Category":"Technology"},{"Discount":0.0,"Profit":40.54,"Category":"Furniture"},{"Discount":0.0,"Profit":636.0,"Category":"Technology"},{"Discount":0.6,"Profit":-15.53,"Category":"Furniture"},{"Discount":0.4,"Profit":-31.05,"Category":"Technology"},{"Discount":0.0,"Profit":120.94,"Category":"Office Supplies"},{"Discount":0.4,"Profit":-553.65,"Category":"Furniture"},{"Discount":0.7,"Profit":-8.13,"Category":"Office Supplies"},{"Discount":0.4,"Profit":-186.16,"Category":"Technology"},{"Discount":0.0,"Profit":517.48,"Category":"Technology"},{"Discount":0.0,"Profit":100.66,"Category":"Office Supplies"},{"Discount":0.0,"Profit":224.44,"Category":"Technology"},{"Discount":0.8,"Profit":-62.38,"Category":"Office Supplies"},{"Discount":0.2,"Profit":-4.91,"Category":"Technology"},{"Discount":0.0,"Profit":23.92,"Category":"Office Supplies"},{"Discount":0.0,"Profit":60.26,"Category":"Office Supplies"},{"Discount":0.2,"Profit":34.97,"Category":"Furniture"},{"Discount":0.0,"Profit":54.09,"Category":"Office Supplies"},{"Discount":0.2,"Profit":50.12,"Category":"Technology"},{"Discount":0.2,"Profit":-8.08,"Category":"Furniture"},{"Discount":0.0,"Profit":60.49,"Category":"Office Supplies"},{"Discount":0.8,"Profit":-14.77,"Category":"Office Supplies"},{"Discount":0.0,"Profit":220.48,"Category":"Technology"},{"Discount":0.2,"Profit":28.6,"Category":"Furniture"},{"Discount":0.8,"Profit":-123.86,"Category":"Office Supplies"},{"Discount":0.2,"Profit":-20.69,"Category":"Technology"},{"Discount":0.7,"Profit":-786.74,"Category":"Furniture"},{"Discount":0.8,"Profit":-47.0,"Category":"Office Supplies"},{"Discount":0.0,"Profit":517.48,"Category":"Technology"},{"Discount":0.5,"Profit":-448.9,"Category":"Furniture"},{"Discount":0.0,"Profit":85.98,"Category":"Technology"},{"Discount":0.0,"Profit":258.7,"Category":"Technology"},{"Discount":0.2,"Profit":-0.63,"Category":"Technology"},{"Discount":0.0,"Profit":111.59,"Category":"Technology"},{"Discount":0.0,"Profit":34.99,"Category":"Furniture"},{"Discount":0.0,"Profit":78.39,"Category":"Technology"},{"Discount":0.0,"Profit":105.25,"Category":"Office Supplies"},{"Discount":0.2,"Profit":62.99,"Category":"Technology"},{"Discount":0.5,"Profit":-269.34,"Category":"Furniture"},{"Discount":0.7,"Profit":-14.09,"Category":"Office Supplies"},{"Discount":0.3,"Profit":-97.5,"Category":"Furniture"},{"Discount":0.0,"Profit":25.9,"Category":"Office Supplies"},{"Discount":0.0,"Profit":4.2,"Category":"Office Supplies"},{"Discount":0.0,"Profit":58.65,"Category":"Technology"},{"Discount":0.2,"Profit":1.74,"Category":"Furniture"},{"Discount":0.0,"Profit":15.53,"Category":"Office Supplies"},{"Discount":0.0,"Profit":35.49,"Category":"Furniture"},{"Discount":0.4,"Profit":-24.48,"Category":"Technology"},{"Discount":0.0,"Profit":34.35,"Category":"Office Supplies"},{"Discount":0.0,"Profit":170.93,"Category":"Office Supplies"},{"Discount":0.0,"Profit":92.24,"Category":"Office Supplies"},{"Discount":0.0,"Profit":48.38,"Category":"Office Supplies"},{"Discount":0.0,"Profit":58.81,"Category":"Technology"},{"Discount":0.0,"Profit":21.25,"Category":"Office Supplies"},{"Discount":0.5,"Profit":-131.44,"Category":"Furniture"},{"Discount":0.6,"Profit":-5.82,"Category":"Furniture"},{"Discount":0.2,"Profit":257.59,"Category":"Technology"},{"Discount":0.8,"Profit":-5.82,"Category":"Office Supplies"},{"Discount":0.2,"Profit":341.99,"Category":"Technology"},{"Discount":0.2,"Profit":89.22,"Category":"Furniture"},{"Discount":0.2,"Profit":256.78,"Category":"Furniture"},{"Discount":0.3,"Profit":-90.38,"Category":"Furniture"},{"Discount":0.45,"Profit":-383.03,"Category":"Furniture"},{"Discount":0.0,"Profit":141.16,"Category":"Furniture"},{"Discount":0.2,"Profit":302.37,"Category":"Office Supplies"},{"Discount":0.0,"Profit":41.45,"Category":"Furniture"},{"Discount":0.2,"Profit":25.5,"Category":"Technology"},{"Discount":0.2,"Profit":50.4,"Category":"Technology"},{"Discount":0.0,"Profit":52.38,"Category":"Office Supplies"},{"Discount":0.5,"Profit":-209.77,"Category":"Furniture"},{"Discount":0.7,"Profit":-2639.99,"Category":"Technology"},{"Discount":0.6,"Profit":-17.71,"Category":"Furniture"},{"Discount":0.2,"Profit":7.2,"Category":"Technology"},{"Discount":0.0,"Profit":83.73,"Category":"Furniture"},{"Discount":0.0,"Profit":76.27,"Category":"Technology"},{"Discount":0.2,"Profit":28.71,"Category":"Office Supplies"},{"Discount":0.2,"Profit":34.29,"Category":"Office Supplies"},{"Discount":0.5,"Profit":-1811.08,"Category":"Technology"},{"Discount":0.3,"Profit":-57.0,"Category":"Furniture"},{"Discount":0.2,"Profit":15.04,"Category":"Technology"},{"Discount":0.2,"Profit":942.82,"Category":"Office Supplies"},{"Discount":0.0,"Profit":55.06,"Category":"Office Supplies"},{"Discount":0.2,"Profit":125.3,"Category":"Technology"}];
+
+// ── Utilidades ─────────────────────────────────────────────────────────────────
+const tip = d3.select('#tooltip');
+const showTip = (html, e) => tip.html(html).style('opacity',1).style('left',(e.pageX+14)+'px').style('top',(e.pageY-28)+'px');
+const hideTip = () => tip.style('opacity',0);
+const fmt  = d3.format('$,.0f');
+const fmtK = v => (Math.abs(v)>=1000 ? d3.format('$,.0f')(v/1000)+'K' : d3.format('$,.0f')(v));
+
+function showPanel(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── H1A: Barras agrupadas Ventas vs Profit ─────────────────────────────────────
+(function() {
+  const W=460, H=280, m={top:10,right:20,bottom:40,left:65};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h1a').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const cats = CAT.map(d=>d.Category);
+  const sub = ['Sales','Profit'];
+  const x0 = d3.scaleBand().domain(cats).range([0,w]).padding(0.25);
+  const x1 = d3.scaleBand().domain(sub).range([0,x0.bandwidth()]).padding(0.05);
+  const y  = d3.scaleLinear().domain([0, d3.max(CAT,d=>d.Sales)*1.12]).range([h,0]);
+  const col= d3.scaleOrdinal().domain(sub).range(['#378ADD','#1D9E75']);
+
+  svg.append('g').attr('class','grid').call(d3.axisLeft(y).tickSize(-w).tickFormat(''));
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x0).tickSize(0)).select('.domain').remove();
+  svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(v=>fmtK(v)));
+
+  CAT.forEach(cat => {
+    ['Sales','Profit'].forEach(k => {
+      svg.append('rect')
+        .attr('x', x0(cat.Category)+x1(k)).attr('y', y(cat[k]))
+        .attr('width', x1.bandwidth()).attr('height', h-y(cat[k]))
+        .attr('fill', col(k)).attr('rx',3).attr('opacity',.85)
+        .on('mouseover', (e)=> showTip(`<b>${cat.Category}</b><br>${k}: ${fmt(cat[k])}`, e))
+        .on('mouseout', hideTip);
+    });
+  });
+
+  const lg = svg.append('g').attr('transform',`translate(${w-120},-2)`);
+  [['#378ADD','Ventas'],['#1D9E75','Profit']].forEach(([c,l],i) => {
+    lg.append('rect').attr('x',i*70).attr('y',0).attr('width',10).attr('height',10).attr('fill',c).attr('rx',2);
+    lg.append('text').attr('x',i*70+14).attr('y',9).text(l).style('font-size','11px').style('fill','#666');
+  });
+})();
+
+// ── H1B: Margen horizontal divergente ─────────────────────────────────────────
+(function() {
+  const W=460, H=180, m={top:10,right:60,bottom:30,left:120};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h1b').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const data = [...CAT].sort((a,b)=>a.Margin-b.Margin);
+  const x = d3.scaleLinear().domain([0,20]).range([0,w]);
+  const y = d3.scaleBand().domain(data.map(d=>d.Category)).range([h,0]).padding(0.35);
+  const col= d3.scaleLinear().domain([0,10,20]).range(['#E24B4A','#FAE8C0','#1D9E75']);
+
+  svg.append('g').attr('class','grid').call(d3.axisTop(x).tickSize(-h).tickFormat(''));
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).ticks(5).tickFormat(v=>v+'%'));
+  svg.append('g').call(d3.axisLeft(y).tickSize(0)).select('.domain').remove();
+
+  data.forEach(d => {
+    svg.append('rect')
+      .attr('x',0).attr('y',y(d.Category))
+      .attr('width', x(d.Margin)).attr('height', y.bandwidth())
+      .attr('fill', col(d.Margin)).attr('rx',3)
+      .on('mouseover', e => showTip(`<b>${d.Category}</b><br>Margen: ${d.Margin}%`, e))
+      .on('mouseout', hideTip);
+    svg.append('text').attr('x', x(d.Margin)+6).attr('y', y(d.Category)+y.bandwidth()/2+4)
+      .text(`${d.Margin}%`).style('font-size','12px').style('font-weight','600')
+      .style('fill', d.Margin < 5 ? '#c0392b' : '#0F6E56');
+  });
+})();
+
+// ── H2: Sub-cat horizontal ────────────────────────────────────────────────────
+(function() {
+  const W=860, H=440, m={top:10,right:80,bottom:30,left:120};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h2').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const ext = d3.extent(SUB, d=>d.Profit);
+  const x = d3.scaleLinear().domain([ext[0]*1.1, ext[1]*1.1]).range([0,w]);
+  const y = d3.scaleBand().domain(SUB.map(d=>d['Sub-Category'])).range([h,0]).padding(0.2);
+
+  svg.append('g').attr('class','grid').call(d3.axisTop(x).tickSize(-h).tickFormat(''));
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).ticks(7).tickFormat(v=>fmtK(v)));
+  svg.append('g').call(d3.axisLeft(y).tickSize(0)).select('.domain').remove();
+  svg.append('line').attr('x1',x(0)).attr('x2',x(0)).attr('y1',0).attr('y2',h)
+    .attr('stroke','#888').attr('stroke-dasharray','4,3').attr('stroke-width',1.5);
+
+  SUB.forEach(d => {
+    const pos = d.Profit >= 0;
+    svg.append('rect')
+      .attr('x', pos ? x(0) : x(d.Profit))
+      .attr('y', y(d['Sub-Category']))
+      .attr('width', Math.abs(x(d.Profit)-x(0)))
+      .attr('height', y.bandwidth())
+      .attr('fill', pos ? '#1D9E75' : '#E24B4A')
+      .attr('opacity', pos ? .8 : .85).attr('rx',3)
+      .on('mouseover', e => showTip(`<b>${d['Sub-Category']}</b><br>Profit: ${fmt(d.Profit)}`, e))
+      .on('mouseout', hideTip);
+    svg.append('text')
+      .attr('x', pos ? x(d.Profit)+6 : x(d.Profit)-6)
+      .attr('y', y(d['Sub-Category'])+y.bandwidth()/2+4)
+      .text(fmt(d.Profit)).style('font-size','11px')
+      .style('fill', pos ? '#0F6E56' : '#A32D2D')
+      .style('text-anchor', pos ? 'start' : 'end');
+  });
+})();
+
+// ── H3A: Discount bars ────────────────────────────────────────────────────────
+(function() {
+  const W=440, H=280, m={top:20,right:20,bottom:40,left:70};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h3a').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const ext = d3.extent(DISC, d=>d.avg_profit);
+  const x = d3.scaleBand().domain(DISC.map(d=>d.bucket)).range([0,w]).padding(0.25);
+  const y = d3.scaleLinear().domain([ext[0]*1.15, ext[1]*1.15]).range([h,0]);
+  const col = d3.scaleLinear().domain([ext[0],0,ext[1]]).range(['#E24B4A','#FAE8C0','#1D9E75']);
+
+  svg.append('g').attr('class','grid').call(d3.axisLeft(y).tickSize(-w).tickFormat(''));
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).tickSize(0)).select('.domain').remove();
+  svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(v=>fmt(v)));
+  svg.append('line').attr('x1',0).attr('x2',w).attr('y1',y(0)).attr('y2',y(0))
+    .attr('stroke','#888').attr('stroke-dasharray','4,3').attr('stroke-width',1.5);
+
+  // Anotación umbral 20%
+  svg.append('rect').attr('x',x('21-30%')-4).attr('y',0).attr('width',4).attr('height',h)
+    .attr('fill','#E24B4A').attr('opacity',.15);
+  svg.append('text').attr('x',x('21-30%')-6).attr('y',12)
+    .text('⚠ >20%').style('font-size','10px').style('fill','#c0392b').style('text-anchor','end');
+
+  DISC.forEach(d => {
+    const pos = d.avg_profit >= 0;
+    svg.append('rect')
+      .attr('x', x(d.bucket)).attr('y', pos ? y(d.avg_profit) : y(0))
+      .attr('width', x.bandwidth()).attr('height', Math.abs(y(d.avg_profit)-y(0)))
+      .attr('fill', col(d.avg_profit)).attr('rx',3)
+      .on('mouseover', e => showTip(`<b>Descuento ${d.bucket}</b><br>Profit prom: ${fmt(d.avg_profit)}`, e))
+      .on('mouseout', hideTip);
+  });
+})();
+
+// ── H3B: Scatter ──────────────────────────────────────────────────────────────
+(function() {
+  const W=440, H=310, m={top:10,right:20,bottom:40,left:65};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h3b').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  // clamp profit para outliers
+  const pExt = [-800, 400];
+  const x = d3.scaleLinear().domain([0,.85]).range([0,w]);
+  const y = d3.scaleLinear().domain(pExt).range([h,0]);
+  const col = {'Furniture':'#BA7517','Office Supplies':'#378ADD','Technology':'#1D9E75'};
+
+  svg.append('g').attr('class','grid').call(d3.axisLeft(y).tickSize(-w).tickFormat(''));
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).ticks(6).tickFormat(v=>d3.format('.0%')(v)));
+  svg.append('g').call(d3.axisLeft(y).ticks(6).tickFormat(v=>fmt(v)));
+  svg.append('line').attr('x1',0).attr('x2',w).attr('y1',y(0)).attr('y2',y(0))
+    .attr('stroke','#888').attr('stroke-dasharray','4,3').attr('stroke-width',1);
+  svg.append('line').attr('x1',x(.2)).attr('x2',x(.2)).attr('y1',0).attr('y2',h)
+    .attr('stroke','#E24B4A').attr('stroke-dasharray','4,3').attr('stroke-width',1.5);
+  svg.append('text').attr('x',x(.2)+4).attr('y',12).text('20%')
+    .style('font-size','10px').style('fill','#c0392b');
+
+  SCAT.forEach(d => {
+    const py = Math.max(pExt[0], Math.min(pExt[1], d.Profit));
+    svg.append('circle')
+      .attr('cx', x(d.Discount)).attr('cy', y(py))
+      .attr('r', 3.5).attr('fill', col[d.Category]).attr('opacity',.45)
+      .on('mouseover', e => showTip(`<b>${d.Category}</b><br>Descuento: ${d3.format('.0%')(d.Discount)}<br>Profit: ${fmt(d.Profit)}`, e))
+      .on('mouseout', hideTip);
+  });
+})();
+
+// ── H4: Area chart mensual ────────────────────────────────────────────────────
+(function() {
+  const W=860, H=320, m={top:20,right:30,bottom:60,left:80};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h4').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const x = d3.scalePoint().domain(MONTHLY.map(d=>d.Month)).range([0,w]);
+  const y = d3.scaleLinear().domain([0, d3.max(MONTHLY,d=>d.Sales)*1.1]).range([h,0]);
+
+  svg.append('g').attr('class','grid').call(d3.axisLeft(y).tickSize(-w).tickFormat(''));
+
+  // Resaltar noviembre
+  MONTHLY.filter(d=>d.Month.includes('-11')).forEach(d => {
+    svg.append('rect')
+      .attr('x', x(d.Month)-14).attr('y',0)
+      .attr('width',28).attr('height',h)
+      .attr('fill','#E24B4A').attr('opacity',.07);
+  });
+
+  const area = d3.area().x(d=>x(d.Month)).y0(h).y1(d=>y(d.Sales)).curve(d3.curveMonotoneX);
+  const line = d3.line().x(d=>x(d.Month)).y(d=>y(d.Sales)).curve(d3.curveMonotoneX);
+
+  svg.append('path').datum(MONTHLY).attr('fill','#378ADD').attr('opacity',.12).attr('d',area);
+  svg.append('path').datum(MONTHLY).attr('fill','none').attr('stroke','#378ADD')
+    .attr('stroke-width',2).attr('d',line);
+
+  // Puntos noviembre resaltados
+  MONTHLY.filter(d=>d.Month.includes('-11')).forEach(d => {
+    svg.append('circle').attr('cx',x(d.Month)).attr('cy',y(d.Sales))
+      .attr('r',5).attr('fill','#E24B4A').attr('stroke','white').attr('stroke-width',1.5)
+      .on('mouseover', e => showTip(`<b>${d.Month}</b><br>Ventas: ${fmt(d.Sales)}<br>🔴 Pico Nov`, e))
+      .on('mouseout', hideTip);
+  });
+
+  // Puntos interactivos
+  MONTHLY.forEach(d => {
+    svg.append('circle').attr('cx',x(d.Month)).attr('cy',y(d.Sales))
+      .attr('r',3).attr('fill','#378ADD').attr('opacity',.5)
+      .on('mouseover', e => showTip(`<b>${d.Month}</b><br>Ventas: ${fmt(d.Sales)}`, e))
+      .on('mouseout', hideTip);
+  });
+
+  // Ejes — solo mostrar cada 6 meses
+  const tickVals = MONTHLY.filter((_,i)=>i%6===0).map(d=>d.Month);
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).tickValues(tickVals).tickSize(0))
+    .selectAll('text').attr('transform','rotate(-35)').style('text-anchor','end');
+  svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(v=>fmtK(v)));
+
+  svg.append('text').attr('x',w-10).attr('y',y(118448)-10).text('Nov 2017: $118K')
+    .style('font-size','10px').style('fill','#c0392b').style('text-anchor','end');
+})();
+
+// ── H5A: Donut ────────────────────────────────────────────────────────────────
+(function() {
+  const W=440, H=300, R=110, r=55;
+  const col = {'Central':'#E24B4A','East':'#378ADD','South':'#BA7517','West':'#1D9E75'};
+  const svg = d3.select('#chart-h5a').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${W/2},${H/2})`);
+
+  const pie  = d3.pie().value(d=>d.Sales).sort(null);
+  const arc  = d3.arc().innerRadius(r).outerRadius(R);
+  const arcH = d3.arc().innerRadius(r).outerRadius(R+8);
+  const total = d3.sum(REG,d=>d.Sales);
+
+  svg.selectAll('path').data(pie(REG)).enter().append('path')
+    .attr('d',arc).attr('fill',d=>col[d.data.Region]).attr('stroke','white').attr('stroke-width',2)
+    .on('mouseover', function(e,d) {
+      d3.select(this).attr('d',arcH);
+      showTip(`<b>${d.data.Region}</b><br>Ventas: ${fmt(d.data.Sales)}<br>Margen: ${d.data.Margin}%`, e);
+    })
+    .on('mouseout', function(e,d) { d3.select(this).attr('d',arc); hideTip(); });
+
+  // Labels
+  const label = d3.arc().innerRadius(R+16).outerRadius(R+16);
+  svg.selectAll('text.pie-lbl').data(pie(REG)).enter().append('text').attr('class','pie-lbl')
+    .attr('transform',d=>`translate(${label.centroid(d)})`)
+    .style('text-anchor','middle').style('font-size','11px')
+    .each(function(d) {
+      const el = d3.select(this);
+      el.append('tspan').attr('x',0).attr('dy','0').text(d.data.Region);
+      el.append('tspan').attr('x',0).attr('dy','14').text(d3.format('.1%')(d.data.Sales/total)).style('fill','#666');
+    });
+
+  svg.append('text').attr('text-anchor','middle').attr('dy','0.35em')
+    .style('font-size','13px').style('font-weight','600').text('$2.3M');
+})();
+
+// ── H5B: Barras región ────────────────────────────────────────────────────────
+(function() {
+  const W=440, H=300, m={top:20,right:70,bottom:40,left:70};
+  const w=W-m.left-m.right, h=H-m.top-m.bottom;
+  const svg = d3.select('#chart-h5b').attr('width',W).attr('height',H)
+    .append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const data = [...REG].sort((a,b)=>b.Sales-a.Sales);
+  const col  = {'Central':'#E24B4A','East':'#378ADD','South':'#BA7517','West':'#1D9E75'};
+  const x  = d3.scaleBand().domain(data.map(d=>d.Region)).range([0,w]).padding(0.3);
+  const y  = d3.scaleLinear().domain([0, d3.max(data,d=>d.Sales)*1.15]).range([h,0]);
+  const y2 = d3.scaleLinear().domain([0,20]).range([h,0]);
+
+  svg.append('g').attr('class','grid').call(d3.axisLeft(y).tickSize(-w).tickFormat(''));
+
+  data.forEach(d => {
+    svg.append('rect')
+      .attr('x',x(d.Region)).attr('y',y(d.Sales))
+      .attr('width',x.bandwidth()).attr('height',h-y(d.Sales))
+      .attr('fill',col[d.Region]).attr('opacity',.75).attr('rx',3)
+      .on('mouseover', e => showTip(`<b>${d.Region}</b><br>Ventas: ${fmt(d.Sales)}<br>Profit: ${fmt(d.Profit)}<br>Margen: ${d.Margin}%`, e))
+      .on('mouseout', hideTip);
+    svg.append('text').attr('x',x(d.Region)+x.bandwidth()/2).attr('y',y(d.Sales)-6)
+      .style('text-anchor','middle').style('font-size','11px').style('font-weight','600')
+      .text(fmtK(d.Sales));
+  });
+
+  // Línea de margen
+  const lineFn = d3.line().x(d=>x(d.Region)+x.bandwidth()/2).y(d=>y2(d.Margin));
+  svg.append('path').datum(data).attr('fill','none').attr('stroke','#333')
+    .attr('stroke-width',2).attr('stroke-dasharray','5,3').attr('d',lineFn);
+  data.forEach(d => {
+    svg.append('circle').attr('cx',x(d.Region)+x.bandwidth()/2).attr('cy',y2(d.Margin))
+      .attr('r',5).attr('fill','white').attr('stroke','#333').attr('stroke-width',2);
+    svg.append('text').attr('x',x(d.Region)+x.bandwidth()/2).attr('y',y2(d.Margin)-8)
+      .style('text-anchor','middle').style('font-size','10px').style('fill','#555').text(d.Margin+'%');
+  });
+
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).tickSize(0)).select('.domain').remove();
+  svg.append('g').call(d3.axisLeft(y).ticks(4).tickFormat(v=>fmtK(v)));
+  svg.append('g').attr('transform',`translate(${w},0)`).call(d3.axisRight(y2).ticks(4).tickFormat(v=>v+'%'));
+
+  const lg = svg.append('g').attr('transform',`translate(0,-18)`);
+  lg.append('rect').attr('width',10).attr('height',10).attr('fill','#666').attr('opacity',.7).attr('rx',2);
+  lg.append('text').attr('x',14).attr('y',9).text('Ventas').style('font-size','10px').style('fill','#666');
+  lg.append('line').attr('x1',70).attr('x2',90).attr('y1',5).attr('y2',5).attr('stroke','#333').attr('stroke-width',2).attr('stroke-dasharray','4,2');
+  lg.append('text').attr('x',94).attr('y',9).text('Margen %').style('font-size','10px').style('fill','#666');
+})();
+</script>
+</body>
+</html>
